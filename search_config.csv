@@ -1,0 +1,4 @@
+brand,model,price_min,price_max,fuel_type,doors
+BMW,X5,20000,50000,Diesel,5
+Audi,A6,15000,40000,Diesel,4
+Mercedes-Benz,E-Class,25000,60000,Petrol,4

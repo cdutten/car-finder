@@ -1,0 +1,159 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: car-finder
+  labels:
+    app: car-finder
+spec:
+  # Run daily at 18:00 CET (16:00 UTC, adjust for DST)
+  # For CET (UTC+1): 18:00 CET = 17:00 UTC
+  # For CEST (UTC+2): 18:00 CEST = 16:00 UTC
+  # Using 16:00 UTC to be safe during summer time
+  schedule: "0 16 * * *"
+  
+  # Keep last 3 successful and 1 failed job for debugging
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  
+  # Don't allow concurrent runs
+  concurrencyPolicy: Forbid
+  
+  jobTemplate:
+    spec:
+      # Clean up completed jobs after 1 hour
+      ttlSecondsAfterFinished: 3600
+      
+      template:
+        metadata:
+          labels:
+            app: car-finder
+        spec:
+          restartPolicy: OnFailure
+          
+          containers:
+          - name: scraper
+            # Option 1: Use pre-built image (build and push your own)
+            # image: your-registry/car-finder:latest
+            
+            # Option 2: Use Python base image and install at runtime
+            image: python:3.11-slim
+            
+            command:
+            - /bin/bash
+            - -c
+            - |
+              cd /app
+              pip install --no-cache-dir -r requirements.txt
+              python autoscout_scraper.py
+            
+            # Environment variables from secrets
+            env:
+            - name: TELEGRAM_BOT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: car-finder-secrets
+                  key: TELEGRAM_BOT_TOKEN
+                  optional: true
+            
+            - name: TELEGRAM_CHAT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: car-finder-secrets
+                  key: TELEGRAM_CHAT_ID
+                  optional: true
+            
+            - name: SEARCH_KEYWORDS
+              valueFrom:
+                secretKeyRef:
+                  name: car-finder-secrets
+                  key: SEARCH_KEYWORDS
+                  optional: true
+            
+            - name: SLACK_WEBHOOK_URL
+              valueFrom:
+                secretKeyRef:
+                  name: car-finder-secrets
+                  key: SLACK_WEBHOOK_URL
+                  optional: true
+            
+            - name: EMAIL_FROM
+              valueFrom:
+                secretKeyRef:
+                  name: car-finder-secrets
+                  key: EMAIL_FROM
+                  optional: true
+            
+            - name: EMAIL_TO
+              valueFrom:
+                secretKeyRef:
+                  name: car-finder-secrets
+                  key: EMAIL_TO
+                  optional: true
+            
+            - name: EMAIL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: car-finder-secrets
+                  key: EMAIL_PASSWORD
+                  optional: true
+            
+            - name: SMTP_SERVER
+              value: "smtp.gmail.com"
+            
+            - name: SMTP_PORT
+              value: "587"
+            
+            # Mount application files
+            volumeMounts:
+            - name: app-code
+              mountPath: /app
+              readOnly: true
+            
+            - name: search-config
+              mountPath: /app/search_config.csv
+              subPath: search_config.csv
+              readOnly: true
+            
+            # Resource limits
+            resources:
+              requests:
+                memory: "256Mi"
+                cpu: "250m"
+              limits:
+                memory: "512Mi"
+                cpu: "500m"
+          
+          volumes:
+          # ConfigMap for search configuration
+          - name: search-config
+            configMap:
+              name: car-finder-config
+          
+          # ConfigMap or Secret for application code
+          - name: app-code
+            configMap:
+              name: car-finder-app
+              defaultMode: 0755
+
+---
+# ConfigMap for application code
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: car-finder-app
+data:
+  requirements.txt: |
+    requests==2.31.0
+    beautifulsoup4==4.12.3
+    lxml==5.1.0
+    python-telegram-bot==20.7
+    python-dotenv==1.0.0
+    pandas==2.2.0
+  
+  autoscout_scraper.py: |
+    # Paste the content of autoscout_scraper.py here
+    # Or use kubectl create configmap --from-file=autoscout_scraper.py
+  
+  notifier.py: |
+    # Paste the content of notifier.py here
+    # Or use kubectl create configmap --from-file=notifier.py
