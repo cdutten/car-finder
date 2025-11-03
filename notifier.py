@@ -12,10 +12,14 @@ from email.mime.multipart import MIMEMultipart
 from typing import Optional
 
 import requests
+import urllib3
 from dotenv import load_dotenv
 
 load_dotenv()
 logger = logging.getLogger(__name__)
+
+# Disable SSL warnings
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 
 def send_telegram(message: str) -> bool:
@@ -37,11 +41,16 @@ def send_telegram(message: str) -> bool:
             payload = {
                 'chat_id': chat_id,
                 'text': msg,
-                'parse_mode': 'Markdown',
                 'disable_web_page_preview': True
             }
             
-            response = requests.post(url, json=payload, timeout=10)
+            response = requests.post(url, json=payload, timeout=10, verify=False)
+            
+            if response.status_code != 200:
+                logger.error(f"Telegram API error: {response.status_code}")
+                logger.error(f"Response: {response.text}")
+                return False
+            
             response.raise_for_status()
         
         logger.info("Telegram notification sent successfully")
@@ -49,6 +58,8 @@ def send_telegram(message: str) -> bool:
         
     except Exception as e:
         logger.error(f"Failed to send Telegram notification: {e}")
+        if hasattr(e, 'response') and e.response is not None:
+            logger.error(f"Response content: {e.response.text}")
         return False
 
 
@@ -69,7 +80,7 @@ def send_slack(message: str) -> bool:
             'mrkdwn': True
         }
         
-        response = requests.post(webhook_url, json=payload, timeout=10)
+        response = requests.post(webhook_url, json=payload, timeout=10, verify=False)
         response.raise_for_status()
         
         logger.info("Slack notification sent successfully")

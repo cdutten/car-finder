@@ -7,3 +7,5 @@ venv/
 .venv/
 results/
 *.csv.bak
+.idea/
+.python-version
